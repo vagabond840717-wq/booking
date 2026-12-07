@@ -1604,6 +1604,8 @@ function leaveBanner(){
 }
 
 // ── OVERBOOKING ──
+let obExpanded=false;
+function toggleObAlerts(){ obExpanded=!obExpanded; checkOverbooking(); }
 function checkOverbooking(){
   const alerts=[];
   const t=today();
@@ -1620,7 +1622,13 @@ function checkOverbooking(){
   }
   const el=document.getElementById('obAlerts');
   if(!alerts.length){el.innerHTML='';return;}
-  el.innerHTML=alerts.slice(0,5).map(a=>`<div class="ob-alert" onclick="goToDate('${a.date}')" style="cursor:pointer;align-items:center;"><div class="ob-alert-text" style="flex:1">⚠️ 오버부킹 가능성: <strong>${a.room}</strong> ${a.date} <span style="font-size:10px;opacity:0.7;">→ 클릭해서 이동</span></div><button onclick="event.stopPropagation();ackOverbooking(${JSON.stringify(a.room).replace(/"/g,'&quot;')})" style="flex:none;font-size:11px;padding:3px 9px;border-radius:7px;border:1px solid var(--ob-color);background:#fff;color:var(--ob-color);cursor:pointer;white-space:nowrap">처리했어요</button></div>`).join('');
+  // 평소엔 한 줄로 접는다 (폰에서 여러 줄이 달력을 가렸다, 2026-12-08). 방 이름 → 그 방 첫 겹침 날짜로 이동, ▾ → 펼침
+  const firstByRoom=[];
+  for(const a of alerts) if(!firstByRoom.some(f=>f.room===a.room)) firstByRoom.push(a);
+  const chips=firstByRoom.map(a=>`<span onclick="event.stopPropagation();goToDate('${a.date}')" style="cursor:pointer;font-weight:700;text-decoration:underline;text-underline-offset:2px;white-space:nowrap">${a.room}</span>`).join(' · ');
+  const head=`<div class="ob-alert" onclick="toggleObAlerts()" style="cursor:pointer;align-items:center;"><div class="ob-alert-text" style="flex:1;min-width:0">⚠️ 오버부킹 가능성 ${chips}</div><span style="flex:none;font-size:12px;color:var(--ob-color);white-space:nowrap">${obExpanded?'접기 ▴':'펼치기 ▾'}</span></div>`;
+  if(!obExpanded){el.innerHTML=head;return;}
+  el.innerHTML=head+alerts.slice(0,5).map(a=>`<div class="ob-alert" onclick="goToDate('${a.date}')" style="cursor:pointer;align-items:center;"><div class="ob-alert-text" style="flex:1">⚠️ 오버부킹 가능성: <strong>${a.room}</strong> ${a.date} <span style="font-size:10px;opacity:0.7;">→ 클릭해서 이동</span></div><button onclick="event.stopPropagation();ackOverbooking(${JSON.stringify(a.room).replace(/"/g,'&quot;')})" style="flex:none;font-size:11px;padding:3px 9px;border-radius:7px;border:1px solid var(--ob-color);background:#fff;color:var(--ob-color);cursor:pointer;white-space:nowrap">처리했어요</button></div>`).join('');
 }
 
 // ── RENDER ──
