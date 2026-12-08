@@ -148,6 +148,9 @@ thead { position: sticky; top: 0; z-index: 10; }
 .attn-badge { position: absolute; top: -1px; right: 0px; font-size: 8px; line-height: 1; z-index: 2; pointer-events: none; text-shadow: 0 1px 2px rgba(0,0,0,0.45); }
 .memo-badge { position: absolute; top: -1px; font-size: 9px; line-height: 1; z-index: 2; pointer-events: none; filter: drop-shadow(0 0 1px rgba(0,0,0,0.6)); }
 .memo-badge.mb-r { right: 0; } .memo-badge.mb-r2 { right: 9px; } .memo-badge.mb-c { left: calc(50% - 10px); }
+/* ? — 채널 달력에서 1시간 넘게 사라진 밤 (확인 기다리는 막힘, 2026-12-08). 오른쪽 아래 = 그날 밤 쪽. 위쪽은 ⚠·📝 자리 */
+.hold-badge { position: absolute; bottom: 1px; right: 1px; width: 13px; height: 13px; border-radius: 50%; background: #f59e0b; color: #1f1300; font-size: 10px; font-weight: 800; line-height: 13px; text-align: center; z-index: 3; pointer-events: none; box-shadow: 0 0 0 1.5px rgba(0,0,0,0.55); }
+.legend-hold { width: 12px; height: 12px; border-radius: 50%; flex-shrink: 0; background: #f59e0b; color: #1f1300; font-size: 9px; font-weight: 800; line-height: 12px; text-align: center; }
 .memo-who { font-size: 11px; color: var(--text2); font-weight: 500; margin-left: 4px; }
 .memo-item-head { font-size: 10px; color: var(--text3); margin-bottom: 2px; font-family: 'DM Mono', monospace; }
 .cell-txt { font-size: 8px; font-weight: 700; line-height: 1; display: block; pointer-events: none; }
@@ -693,6 +696,8 @@ thead { position: sticky; top: 0; z-index: 10; }
   <div class="legend-item"><div class="legend-box" style="background:rgba(124,58,237,0.2);border:1px solid rgba(124,58,237,0.4);"></div>아웃/인</div>
   <div class="legend-sep"></div>
   <div class="legend-item"><div class="legend-box" style="background:rgba(55,65,81,0.15);border:1px solid rgba(55,65,81,0.3);"></div>블락</div>
+  <div class="legend-sep"></div>
+  <div class="legend-hold">?</div><span style="font-size:11px;color:var(--text3);">확인</span>
   <div class="legend-sep"></div>
   <div class="legend-today"></div><span style="font-size:11px;color:var(--text3);">오늘</span>
   <div class="legend-sel"></div><span style="font-size:11px;color:var(--text3);">선택</span>
@@ -1277,7 +1282,7 @@ async function triggerSync() {
   icon.classList.add('spin');
   document.getElementById('syncTime').textContent='동기화 중...';
   try{await fetch(`${PROXY}/sync`,{method:'POST'});}catch(e){}
-  await Promise.all([loadBookingsFromKV(), loadMemoIndex()]);
+  await Promise.all([loadBookingsFromKV(), loadMemoIndex(), loadHolds()]);   // loadHolds — 달력 칸 ? 표시용
   mergeArchiveIntoRooms();
   icon.classList.remove('spin');
   document.getElementById('syncTime').textContent=nowStr()+' 기준';
@@ -1445,6 +1450,9 @@ function cellClsAndLbl(room,d,y,m){
   // 📝 — 칸 색은 그대로, 배지만 얹는다. 오버부킹 칸은 경고가 우선이라 붙이지 않는다
   if(r.cls!=='c-overbooking')
     for(const pos of memoBadges(room,d,y,m)) r.lbl+=`<span class="memo-badge mb-${pos==='r'&&attn?'r2':pos}">📝</span>`;
+  // ? — 채널 달력에서 1시간 넘게 사라진 밤 (2026-12-08). 칸 색·⚠ 판정은 그대로 두고 배지만 얹는다
+  //   오버부킹 칸에도 붙인다 — '겹친 것 중 하나가 사라진 것'이라는 걸 같이 보여야 한다
+  if(holdsAt(room.name,y,m,d).length) r.lbl+='<span class="hold-badge">?</span>';
   return r;
 }
 function cellClsAndLblBase(room,d,y,m){
@@ -2020,6 +2028,17 @@ async function openDetail(ri,y,m,d){
   document.getElementById('detailTitle').innerHTML=badge+dateStr(y,m,d);
   let obHtml='';
   if(isOverbooking(r,d,y,m)) obHtml=`<div class="ob-warning">⚠️ 오버부킹 가능성! ${allBks.length}개 플랫폼 예약 중복</div>`;
+  // ? 칸 — 채널마다 상자 하나. 손님 있음 → 그대로 / 없음 → 풀기 (2026-12-08)
+  //   ⚠ 사라졌다고 취소가 아니다 — 부킹은 겹치는 막힘을 받으면 진짜 예약도 달력에서 뺀다 (12/08 402). 그래서 관리 화면 확인이 먼저
+  const holdHtml=holdsAt(r.name,y,m,d).map(h=>{
+    const ch=HOLD_CH[h.ch]||h.ch;
+    return `<div class="bk-info-box" style="border:1.5px solid #f59e0b;background:rgba(245,158,11,0.10);margin-bottom:10px;">
+      <div style="font-weight:700;font-size:15px;color:#92400e;">❓ ${ch} 달력에서 사라졌어요</div>
+      <div style="font-size:13px;margin-top:4px;color:var(--text);"><b>${holdNightRanges(h.n)}</b> · 지금은 다른 채널에서 계속 막아 두는 중</div>
+      <div style="font-size:13px;margin-top:8px;line-height:1.6;color:var(--text2);">${ch} 관리 화면에서 손님을 확인하세요<br>· 손님 <b>있음</b> → 그대로 두세요<br>· 손님 <b>없음</b> → 아래 버튼</div>
+      <button class="hold-cell-btn" data-key="${stEsc(h.key)}" style="width:100%;margin-top:8px;background:#fff;color:#92400e;border:1.5px solid #f59e0b;border-radius:8px;padding:9px 10px;font-size:13px;font-weight:700;cursor:pointer">손님 없어요 — 풀기</button>
+    </div>`;
+  }).join('');
   const {manualBl,blkEntry}=manualBlockAt(r,y,m,d);
   let bkHtml=`<div class="d-section-title">예약 정보</div>`;
   if(!allBks.length){
@@ -2166,8 +2185,15 @@ async function openDetail(ri,y,m,d){
     });
     memoHtml+=`</div>`;
   });
-  document.getElementById('detailBody').innerHTML=obHtml+bkHtml+blockHtml+splitHtml+pwHtml+memoHtml;
+  document.getElementById('detailBody').innerHTML=obHtml+holdHtml+bkHtml+blockHtml+splitHtml+pwHtml+memoHtml;
   document.getElementById('detailPanel').classList.add('open');
+  // ? 상자 풀기 — 종 카드와 같은 길(releaseHold). 풀면 달력이 새로 그려지므로 창은 닫는다
+  document.querySelectorAll('#detailBody .hold-cell-btn').forEach(btn=>{
+    btn.onclick=async()=>{
+      const h=holdItems.find(x=>x.key===btn.dataset.key); if(!h) return;
+      if(await releaseHold(h,btn)) document.getElementById('detailPanel').classList.remove('open');
+    };
+  });
   // 경계 카드 버튼
   const cutAddBtn=document.getElementById('cutAddBtn');
   if(cutAddBtn) cutAddBtn.onclick=async()=>{
@@ -3334,12 +3360,49 @@ function holdNightRanges(ns) {
   if (s !== null) out.push(s === p ? lab(s) : `${lab(s)}~${lab(p)}`);
   return out.join(', ');
 }
+// 돌려주는 값: 목록이 바뀌었나 (달력 칸 ? 를 다시 그려야 하나)
 async function loadHolds() {
   try {
-    const st = await (await fetch(PROXY + '/hold')).json();
-    holdItems = Object.entries(st || {}).filter(([k, v]) => v && Array.isArray(v.q) && v.q.length)
+    const res = await fetch(PROXY + '/hold');
+    if (!res.ok) return false;
+    const st = await res.json();
+    const next = Object.entries(st || {}).filter(([k, v]) => v && Array.isArray(v.q) && v.q.length)
       .map(([k, v]) => { const i = k.lastIndexOf('|'); return { key: k, room: k.slice(0, i), ch: k.slice(i + 1), n: v.q }; });
-  } catch (e) { /* 못 읽으면 직전 목록 유지 — '없다'로 해석하지 않는다 */ }
+    const changed = JSON.stringify(next) !== JSON.stringify(holdItems);
+    holdItems = next;
+    return changed;
+  } catch (e) { return false; /* 못 읽으면 직전 목록 유지 — '없다'로 해석하지 않는다 */ }
+}
+// 달력 칸 ? (2026-12-08) — 이 호실·날짜의 '밤'이 확인 기다리는 막힘인가. 밤 번호는 워커와 같은 UTC 날 번호
+//   표시 기준은 종 카드와 같은 목록(q: 1시간 넘게 빠진 밤). 몇 분짜리 피드 끊김(m)은 안 그린다 — 하루에도 여러 번 깜빡인다
+function holdsAt(roomName, y, m, d) {
+  if (!holdItems.length) return [];
+  const n = Math.round(Date.UTC(y, m, d) / 86400000);
+  return holdItems.filter(h => h.room === roomName && h.n.includes(n));
+}
+// 풀기 — 종 카드와 달력 칸(상세 창)이 같이 쓴다. 돌려주는 값: 사장님이 확인창에서 '예'를 눌렀나
+// ⛔ 확인창 없이 풀지 말 것 — 풀면 다른 채널에서 그 날짜가 팔리기 시작한다
+async function releaseHold(h, btn) {
+  const ch = HOLD_CH[h.ch] || h.ch;
+  if (!confirm(`${h.room} ${holdNightRanges(h.n)}\n\n${ch}에 이 날짜 손님이 정말 없나요?\n풀면 다른 채널에서 이 날짜가 팔리기 시작해요.`)) return false;
+  btn.disabled = true; btn.textContent = '푸는 중...';
+  let msg;
+  try {
+    const r = await fetch(PROXY + '/hold/release', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: h.key, n: h.n }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || r.status);
+    msg = j.released ? '풀었어요 — 다른 채널에서 팔리기 시작해요' : '아직 다른 밤이 빠져 있어 일부는 계속 막아 둬요';
+  } catch (e) { msg = '풀지 못했어요 — 계속 막아 둡니다 (' + e.message + ')'; }
+  await refreshAfterHold();
+  showToast(msg);
+  return true;
+}
+// 풀기 뒤 — 워커가 풀면서 이미 다시 동기화했다(/hold/release 안의 syncAllRooms). 새 달력·남은 확인 목록만 받아 다시 그린다
+// ⛔ triggerSync 를 쓰지 말 것 — 칸을 눌러 '선택일' 띠가 떠 있으면 ↻(syncIcon)가 없어서 멈춘다
+async function refreshAfterHold() {
+  await Promise.all([loadBookingsFromKV(), loadHolds()]);
+  mergeArchiveIntoRooms();
+  render(); checkOverbooking(); syncNotifyBadge();
 }
 function holdCards() {
   if (!holdItems.length) return '';
@@ -3354,17 +3417,7 @@ function bindHoldBtns() {
   document.querySelectorAll('#notifyEventList .hold-release-btn').forEach(btn => {
     btn.onclick = async () => {
       const h = holdItems[+btn.dataset.i];
-      if (!h) return;
-      const ch = HOLD_CH[h.ch] || h.ch;
-      if (!confirm(`${h.room} ${holdNightRanges(h.n)}\n\n${ch}에 이 날짜 손님이 정말 없나요?\n풀면 다른 채널에서 이 날짜가 팔리기 시작해요.`)) return;
-      btn.disabled = true; btn.textContent = '푸는 중...';
-      try {
-        const r = await fetch(PROXY + '/hold/release', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ key: h.key, n: h.n }) });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || r.status);
-        showToast(j.released ? '풀었어요 — 다른 채널에서 팔리기 시작해요' : '아직 다른 밤이 빠져 있어 일부는 계속 막아 둬요');
-      } catch (e) { showToast('풀지 못했어요 — 계속 막아 둡니다 (' + e.message + ')'); }
-      await loadHolds(); syncNotifyBadge(); renderNotifyEvents();
+      if (h && await releaseHold(h, btn)) renderNotifyEvents();
     };
   });
 }
@@ -3401,7 +3454,7 @@ function bindCutAlertBtns() {
 async function renderNotifyEvents() {
   const list = document.getElementById('notifyEventList');
   list.innerHTML = '<div style="color:var(--text3);font-size:13px;text-align:center;padding:20px;">불러오는 중...</div>';
-  await loadHolds();
+  if (await loadHolds()) render();   // 확인 목록이 바뀌었으면 달력 칸 ? 도 맞춘다
   const alertsHtml = holdCards() + cutAlertCards();
   try {
     const res = await fetch(PROXY + '/push/events');
