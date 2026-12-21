@@ -844,7 +844,7 @@ let _serverUnread = 0;      // 서버 알림함의 미확인 개수 (배지 계�
 let holdItems = [];         // 확인 기다리는 막힘 (워커 /hold) — 사장님이 풀기 전까지 다른 채널에서 계속 막혀 있다
 
 const SPLIT_PLATFORMS = ['tr'];  // 분할 대상 플랫폼 (현재 Trip.com만)
-const TRIM_PLATFORMS  = ['bk','tr'];  // 투숙 중 앞잘림이 실측된 채널 (워커 UNTRIM_PLATFORMS 와 같다)
+const TRIM_PLATFORMS  = ['bk','tr','lv'];  // 투숙 중 앞잘림이 실측된 채널 (워커 UNTRIM_PLATFORMS 와 같다)
 
 function today() { const d = new Date(); return {y:d.getFullYear(),m:d.getMonth(),d:d.getDate()}; }
 function daysIn(y,m) { return new Date(y,m+1,0).getDate(); }
